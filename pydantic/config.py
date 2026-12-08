@@ -580,8 +580,9 @@ class ConfigDict(TypedDict, total=False):
     Can be one of:
 
     - `'iso8601'` will serialize date-like types to [ISO 8601 text format](https://en.wikipedia.org/wiki/ISO_8601#Durations).
-    - `'milliseconds'` will serialize date-like types to a floating point number of milliseconds since the epoch.
-    - `'seconds'` will serialize date-like types to a floating point number of seconds since the epoch.
+    - `'milliseconds'` and `'seconds'` serialize temporal values as floating-point numbers in the chosen unit.
+      For dates and datetimes the number is measured from the Unix epoch. For times it is measured from
+      midnight without applying a time zone offset. For timedeltas it is the total duration.
 
     Defaults to `'iso8601'`.
 
@@ -598,10 +599,8 @@ class ConfigDict(TypedDict, total=False):
 
     - `'seconds'` will validate date or time numeric inputs as seconds since the [epoch].
     - `'milliseconds'` will validate date or time numeric inputs as milliseconds since the [epoch].
-    - `'infer'` will infer the unit from the string numeric input on unix time as:
-
-        * seconds since the [epoch] if $-2^{10} <= v <= 2^{10}$
-        * milliseconds since the [epoch] (if $v < -2^{10}$ or $v > 2^{10}$).
+    - `'infer'` uses seconds if the absolute value is at most 20,000,000,000 and milliseconds otherwise.
+      The same rule applies to numeric strings.
 
     Defaults to `'infer'`.
 
