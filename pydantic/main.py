@@ -102,23 +102,13 @@ def _model_field_setattr_handler(model: BaseModel, name: str, val: Any) -> None:
     model.__pydantic_fields_set__.add(name)
 
 
-def _private_setattr_handler(model: BaseModel, name: str, val: Any) -> None:
-    if getattr(model, '__pydantic_private__', None) is None:
-        # While the attribute should be present at this point, this may not be the case if
-        # users do unusual stuff with `model_post_init()` (which is where the  `__pydantic_private__`
-        # is initialized, by wrapping the user-defined `model_post_init()`), e.g. if they mock
-        # the `model_post_init()` call. Ideally we should find a better way to init private attrs.
-        object.__setattr__(model, '__pydantic_private__', {})
-    model.__pydantic_private__[name] = val  # pyright: ignore[reportOptionalSubscript]
-
-
 _ATTRIBUTE_MISSING = Sentinel('_ATTRIBUTE_MISSING')
 
 
 _SIMPLE_SETATTR_HANDLERS: Mapping[str, Callable[[BaseModel, str, Any], None]] = {
     'model_field': _model_field_setattr_handler,
     'validate_assignment': lambda model, name, val: model.__pydantic_validator__.validate_assignment(model, name, val),  # pyright: ignore[reportAssignmentType]
-    'private': _private_setattr_handler,
+    'private': lambda model, name, val: model.__pydantic_private__.__setitem__(name, val),  # pyright: ignore[reportOptionalMemberAccess]
     'cached_property': lambda model, name, val: model.__dict__.__setitem__(name, val),  # pyright: ignore[reportAttributeAccessIssue] (https://github.com/microsoft/pyright/issues/11548)
     'extra_known': lambda model, name, val: _object_setattr(model, name, val),
 }
@@ -362,13 +352,17 @@ class BaseModel(metaclass=_model_construction.ModelMetaclass):
             _object_setattr(m, '__pydantic_extra__', _extra)
             _object_setattr(m, '__pydantic_private__', None)
 
+        if cls.__private_attributes__:
+            _model_construction.init_private_attributes(m)
+
         if cls.__pydantic_post_init__:
             m.model_post_init(None)
+
+        if m.__pydantic_private__ is not None:
             # update private attributes with values set
-            if hasattr(m, '__pydantic_private__') and m.__pydantic_private__ is not None:
-                for k, v in values.items():
-                    if k in m.__private_attributes__:
-                        m.__pydantic_private__[k] = v
+            for k, v in values.items():
+                if k in m.__private_attributes__:
+                    m.__pydantic_private__[k] = v
 
         return m
 
@@ -965,7 +959,9 @@ class BaseModel(metaclass=_model_construction.ModelMetaclass):
             else:
                 args = tuple(_generics.replace_types(arg, typevars_map) for arg in parent_args)
 
-            origin = cls.__pydantic_generic_metadata__['origin'] or cls
+            origin = cls.__pydantic_generic_metadata__['origin']
+            if origin is None:
+                origin = cls
             model_name = origin.model_parametrized_name(args)
             params = tuple(
                 dict.fromkeys(_generics.iter_contained_typevars(typevars_map.values()))
@@ -1200,8 +1196,12 @@ class BaseModel(metaclass=_model_construction.ModelMetaclass):
                 # When comparing instances of generic types for equality, as long as all field values are equal,
                 # only require their generic origin types to be equal, rather than exact type equality.
                 # This prevents headaches like MyGeneric(x=1) != MyGeneric[Any](x=1).
-                self_type = self.__pydantic_generic_metadata__['origin'] or self.__class__
-                other_type = other.__pydantic_generic_metadata__['origin'] or other.__class__
+                self_type = self.__pydantic_generic_metadata__['origin']
+                if self_type is None:
+                    self_type = self.__class__
+                other_type = other.__pydantic_generic_metadata__['origin']
+                if other_type is None:
+                    other_type = other.__class__
 
                 # Perform common checks first
                 if not (
