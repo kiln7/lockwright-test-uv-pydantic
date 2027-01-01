@@ -48,14 +48,12 @@ impl BuildValidator for TypedDictValidator {
 
     fn build(
         schema: &Bound<'_, PyDict>,
-        _config: Option<&Bound<'_, PyDict>>,
+        config: Option<&Bound<'_, PyDict>>,
         definitions: &mut DefinitionsBuilder<Arc<CombinedValidator>>,
     ) -> PyResult<Arc<CombinedValidator>> {
         let py = schema.py();
 
-        // typed dicts ignore the parent config and always use the config from this TypedDict
-        let config = schema.get_as(intern!(py, "config"))?;
-        let config = config.as_ref();
+        // `config` is the config from this schema, not the one of the parent (see `effective_config()`).
 
         let strict = is_strict(schema, config)?;
 

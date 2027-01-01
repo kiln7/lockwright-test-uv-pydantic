@@ -34,6 +34,8 @@ impl BuildSerializer for TypedDictSerializer {
     ) -> PyResult<Arc<CombinedSerializer>> {
         let py = schema.py();
 
+        // `config` is the config from this schema, not the one of the parent (see `effective_config()`).
+
         let total =
             schema_or_config(schema, config, intern!(py, "total"), intern!(py, "typed_dict_total"))?.unwrap_or(true);
 
